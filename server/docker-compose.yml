@@ -1,0 +1,15 @@
+# local Postgres for development: `docker compose up -d`
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bmaxx
+      POSTGRES_PASSWORD: bmaxx
+      POSTGRES_DB: bmaxx
+    ports:
+      - "5432:5432"
+    volumes:
+      - bmaxx_pg:/var/lib/postgresql/data
+volumes:
+  bmaxx_pg:

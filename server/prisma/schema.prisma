@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String   @id @default(cuid())
+  wallet     String   @unique // base58 Solana pubkey
+  username   String   @unique
+  avatarSeed String
+  createdAt  DateTime @default(now())
+
+  submissions Submission[]
+  votes       Vote[]
+}
+
+model Submission {
+  id        String   @id @default(cuid())
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  text      String
+  category  String
+  prize     Int // USD the poster is putting up (<= MAX_PRIZE)
+  // eligible -> selected -> live -> won | expired | rejected
+  status    String   @default("eligible")
+  createdAt DateTime @default(now())
+
+  votes Vote[]
+  drops Drop[]
+
+  @@index([status])
+  @@index([authorId, createdAt])
+}
+
+model Vote {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id])
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  roundId      String
+  round        Round      @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  weight       Int        @default(1) // voter's $BMAXX balance at vote time
+  createdAt    DateTime   @default(now())
+
+  @@unique([userId, roundId]) // ONE vote per wallet per round
+  @@index([submissionId])
+  @@index([roundId])
+}
+
+// a 30-min (15-min for the first few) competition window
+model Round {
+  id                  String   @id @default(cuid())
+  number              Int      @unique
+  status              String   @default("open") // open | closed
+  startsAt            DateTime @default(now())
+  endsAt              DateTime
+  winningSubmissionId String?
+  createdAt           DateTime @default(now())
+
+  votes Vote[]
+  drops Drop[]
+
+  @@index([status])
+}
+
+// short-lived nonces for Sign-In-With-Solana
+model AuthNonce {
+  nonce     String   @id
+  wallet    String
+  createdAt DateTime @default(now())
+
+  @@index([wallet])
+}
+
+// one row per round's selection
+model Drop {
+  id            String      @id @default(cuid())
+  submissionId  String?
+  submission    Submission? @relation(fields: [submissionId], references: [id])
+  roundId       String?
+  round         Round?      @relation(fields: [roundId], references: [id])
+  prize         Int?
+  goUrl         String? // GO listing URL the operator pastes back
+  winner        String? // handle/wallet of who claimed it
+  proofUrl      String?
+  submitterPaid Boolean     @default(false) // the 10% reward is paid manually
+  // selected -> vetoed | posted -> claimed | expired
+  status        String      @default("selected")
+  hour          DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+
+  @@index([status])
+}
+
+// runtime, admin-editable key/value config (contract address, links, toggles)
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
